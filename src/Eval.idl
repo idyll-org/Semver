@@ -1,0 +1,141 @@
+-- Matching versions against requirements: the crate's `src/eval.rs`.
+--
+-- Copyright David Tolnay, and the Idyll port's authors. Dual-licensed under
+-- Apache-2.0 or MIT: see COPYRIGHT.
+
+use Std.Collections.List as L
+use Std.Ordering (Ordering)
+use Std.Ordering.Ordering.*
+use Semver.Types (Version, Comparator, VersionReq, Op)
+use Std.Bool (not)
+use Semver.Order (comparePrerelease)
+
+isLess : Ordering -> Bool
+isLess Less = True
+isLess Equal = False
+isLess Greater = False
+
+isGreater : Ordering -> Bool
+isGreater Less = False
+isGreater Equal = False
+isGreater Greater = True
+
+-- How `v`'s pre-release orders against `c`'s.
+preCompare : Version -> Comparator -> Ordering
+preCompare v c = comparePrerelease (Version.pre v) (Comparator.pre c)
+
+matchesExact : Comparator -> Version -> Bool
+matchesExact c v =
+  (Version.major v) == (Comparator.major c)
+    and (case (Comparator.minor c) of { Just m -> (Version.minor v) == m; Nothing -> True })
+    and (case (Comparator.patch c) of { Just p -> (Version.patch v) == p; Nothing -> True })
+    and (Version.pre v) == (Comparator.pre c)
+
+matchesGreater : Comparator -> Version -> Bool
+matchesGreater c v =
+  if (Version.major v) != (Comparator.major c)
+    then (Version.major v) > (Comparator.major c)
+    else case (Comparator.minor c) of
+      Nothing -> False
+      Just minor ->
+        if (Version.minor v) != minor
+          then (Version.minor v) > minor
+          else case (Comparator.patch c) of
+            Nothing -> False
+            Just patch ->
+              if (Version.patch v) != patch
+                then (Version.patch v) > patch
+                else isGreater (preCompare v c)
+
+matchesLess : Comparator -> Version -> Bool
+matchesLess c v =
+  if (Version.major v) != (Comparator.major c)
+    then (Version.major v) < (Comparator.major c)
+    else case (Comparator.minor c) of
+      Nothing -> False
+      Just minor ->
+        if (Version.minor v) != minor
+          then (Version.minor v) < minor
+          else case (Comparator.patch c) of
+            Nothing -> False
+            Just patch ->
+              if (Version.patch v) != patch
+                then (Version.patch v) < patch
+                else isLess (preCompare v c)
+
+matchesTilde : Comparator -> Version -> Bool
+matchesTilde c v =
+  if (Version.major v) != (Comparator.major c)
+    then False
+    else if (case (Comparator.minor c) of { Just m -> (Version.minor v) != m; Nothing -> False })
+      then False
+      else case (Comparator.patch c) of
+        Just patch ->
+          if (Version.patch v) != patch
+            then (Version.patch v) > patch
+            else not (isLess (preCompare v c))
+        Nothing -> not (isLess (preCompare v c))
+
+matchesCaret : Comparator -> Version -> Bool
+matchesCaret c v =
+  let
+    zero = toUInt64 0
+  in if (Version.major v) != (Comparator.major c)
+    then False
+    else case (Comparator.minor c) of
+      Nothing -> True
+      Just minor ->
+        case (Comparator.patch c) of
+          Nothing ->
+            if (Comparator.major c) > zero
+              then (Version.minor v) >= minor
+              else (Version.minor v) == minor
+          Just patch ->
+            if (Comparator.major c) > zero
+              then if (Version.minor v) != minor
+                then (Version.minor v) > minor
+                else if (Version.patch v) != patch
+                  then (Version.patch v) > patch
+                  else not (isLess (preCompare v c))
+              else if minor > zero
+                then if (Version.minor v) != minor
+                  then False
+                  else if (Version.patch v) != patch
+                    then (Version.patch v) > patch
+                    else not (isLess (preCompare v c))
+                else if (Version.minor v) != minor or (Version.patch v) != patch
+                  then False
+                  else not (isLess (preCompare v c))
+
+matchesImpl : Comparator -> Version -> Bool
+matchesImpl c v =
+  case c.op of
+    Op.Exact -> matchesExact c v
+    Op.Wildcard -> matchesExact c v
+    Op.Greater -> matchesGreater c v
+    Op.GreaterEq -> matchesExact c v or matchesGreater c v
+    Op.Less -> matchesLess c v
+    Op.LessEq -> matchesExact c v or matchesLess c v
+    Op.Tilde -> matchesTilde c v
+    Op.Caret -> matchesCaret c v
+
+-- Whether a comparator with a pre-release names `v`'s release exactly, which is
+-- what lets a pre-release version match at all.
+preIsCompatible : Comparator -> Version -> Bool
+preIsCompatible c v =
+  (Comparator.major c) == (Version.major v) and (Comparator.minor c) == Just (Version.minor v) and (Comparator.patch c) == Just (Version.patch v) and (Comparator.pre c) != ""
+
+-- Whether `v` satisfies every comparator of `req`. A pre-release satisfies a
+-- requirement only if some comparator names its release with a pre-release
+-- of its own: `>=1.0.0` is not satisfied by `1.1.0-alpha`, but
+-- `>=1.1.0-beta` is by `1.1.0-rc`.
+@pub
+matches : VersionReq -> Version -> Bool
+matches req v =
+  L.all (\c -> matchesImpl c v) req.comparators
+    and ((Version.pre v) == "" or L.any (\c -> preIsCompatible c v) req.comparators)
+
+-- Whether `v` satisfies the one comparator `c`, by the same rule.
+@pub
+matchesComparator : Comparator -> Version -> Bool
+matchesComparator c v = matchesImpl c v and ((Version.pre v) == "" or preIsCompatible c v)

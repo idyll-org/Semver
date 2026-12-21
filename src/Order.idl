@@ -1,0 +1,101 @@
+-- Ordering versions: the crate's `impl Ord`s in `src/impls.rs`, and the
+-- derived one on `Version`, which compares build metadata last.
+--
+-- Copyright David Tolnay, and the Idyll port's authors. Dual-licensed under
+-- Apache-2.0 or MIT: see COPYRIGHT.
+
+use Std.Collections.List as L
+use Std.String as S
+use Std.Ordering (Ordering)
+use Std.Ordering.Ordering.*
+use Semver.Types (Version)
+
+isDigit : Char -> Bool
+isDigit c = charCode c >= 48 and charCode c <= 57
+
+allDigits : String -> Bool
+allDigits s = L.all isDigit (S.chars s)
+
+orElse : Ordering -> (() -> Ordering) -> Ordering
+orElse Less next = Less
+orElse Equal next = next ()
+orElse Greater next = Greater
+
+compareInt : Int -> Int -> Ordering
+compareInt x y = if x < y then Less else if y < x then Greater else Equal
+
+compareU64 : UInt64 -> UInt64 -> Ordering
+compareU64 x y = if x < y then Less else if y < x then Greater else Equal
+
+-- Compare two lists of identifiers a pair at a time, `each` comparing a
+-- pair; more identifiers win when the others are equal.
+@terminating
+byLists : (String -> String -> Ordering) -> List String -> List String -> Ordering
+byLists each Nil Nil = Equal
+byLists each Nil (y :: ys) = Less
+byLists each (x :: xs) Nil = Greater
+byLists each (x :: xs) (y :: ys) = orElse (each x y) (\u -> byLists each xs ys)
+
+-- Compare `a` and `b` a dot-separated identifier at a time.
+byIdentifiers : (String -> String -> Ordering) -> String -> String -> Ordering
+byIdentifiers each a b = byLists each (S.split "." a) (S.split "." b)
+
+preIdentifier : String -> String -> Ordering
+preIdentifier x y =
+  case (allDigits x, allDigits y) of
+    (True, True) ->
+      orElse (compareInt (stringByteLength x) (stringByteLength y)) (\u -> S.compare x y)
+    (True, False) -> Less
+    (False, True) -> Greater
+    (False, False) -> S.compare x y
+
+@terminating
+zerosEnd : String -> Int -> Int
+zerosEnd s i = if i < stringByteLength s and stringByteAt s i == 48 then zerosEnd s (i + 1) else i
+
+trimZeros : String -> String
+trimZeros s = stringSlice s (zerosEnd s 0) (stringByteLength s)
+
+buildIdentifier : String -> String -> Ordering
+buildIdentifier x y =
+  case (allDigits x, allDigits y) of -- 0 < 00 < 1 < 01 < 001 < 2 < 02 < 002 < 10
+    (True, True) ->
+      let
+        xv = trimZeros x
+      in let
+        yv = trimZeros y
+      in orElse (compareInt (stringByteLength xv) (stringByteLength yv)) (\u ->
+        orElse (S.compare xv yv) (\w -> compareInt (stringByteLength x) (stringByteLength y)))
+    (True, False) -> Less
+    (False, True) -> Greater
+    (False, False) -> S.compare x y
+
+-- How two pre-releases order: no pre-release at all is greatest; numeric
+-- identifiers compare as numbers and before any others.
+@pub
+comparePrerelease : String -> String -> Ordering
+comparePrerelease a b =
+  if a == b
+    then Equal
+    else if a == "" then Greater else if b == "" then Less else byIdentifiers preIdentifier a b
+
+-- How two sets of build metadata order. SemVer gives build metadata no
+-- precedence, but the crate orders it so that versions sort totally.
+@pub
+compareBuildMetadata : String -> String -> Ordering
+compareBuildMetadata a b = if a == b then Equal else byIdentifiers buildIdentifier a b
+
+-- How `a` and `b` order by SemVer precedence: build metadata is ignored.
+@pub
+comparePrecedence : Version -> Version -> Ordering
+comparePrecedence a b =
+  orElse (compareU64 (Version.major a) (Version.major b)) (\u ->
+    orElse (compareU64 (Version.minor a) (Version.minor b)) (\w ->
+      orElse (compareU64 (Version.patch a) (Version.patch b)) (\x ->
+        comparePrerelease (Version.pre a) (Version.pre b))))
+
+-- How `a` and `b` order: by precedence, then by build metadata, so that two
+-- versions are `Equal` only if they are the same.
+@pub
+compareVersions : Version -> Version -> Ordering
+compareVersions a b = orElse (comparePrecedence a b) (\u -> compareBuildMetadata a.build b.build)

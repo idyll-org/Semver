@@ -1,0 +1,312 @@
+-- Parsing: the crate's `src/parse.rs`. Positions are byte offsets into the
+-- text; every character the grammar accepts is ASCII.
+--
+-- Copyright David Tolnay, and the Idyll port's authors. Dual-licensed under
+-- Apache-2.0 or MIT: see COPYRIGHT.
+
+use Std.Bool (not)
+use Semver.Types (Version, Op, Comparator, VersionReq, Position, Error, star)
+use Semver.Types.Error.*
+
+byteAt : String -> Int -> Int
+byteAt s i = if i < stringByteLength s then stringByteAt s i else 0 - 1
+
+atEnd : String -> Int -> Bool
+atEnd s i = i >= stringByteLength s
+
+-- The character starting at byte `i`.
+charAt : String -> Int -> Char
+charAt s i = arrayGetOr ' ' (stringToChars (stringSlice s i (stringByteLength s))) 0
+
+isDigit : Int -> Bool
+isDigit b = b >= 48 and b <= 57
+
+@terminating
+skipSpaces : String -> Int -> Int
+skipSpaces s i = if byteAt s i == 32 then skipSpaces s (i + 1) else i
+
+-- u64::MAX is 18446744073709551615.
+tenth : UInt64
+tenth = toUInt64 1844674407370955161
+
+@terminating
+numericFrom : String -> Int -> Position -> Int -> UInt64 -> Result Error (UInt64, Int)
+numericFrom s i pos len value =
+  let
+    b = byteAt s (i + len)
+  in if not (isDigit b)
+    then if len > 0
+      then Ok (value, i + len)
+      else if atEnd s i then Err (UnexpectedEnd pos) else Err (UnexpectedChar pos (charAt s i))
+    else if value == toUInt64 0 and len > 0
+      then Err (LeadingZero pos)
+      else let
+        d = toUInt64 (b - 48)
+      in if value > tenth or (value == tenth and d > toUInt64 5)
+        then Err (Overflow pos)
+        else numericFrom s i pos (len + 1) (value * toUInt64 10 + d)
+
+-- A number with no leading zero, fitting 64 bits.
+numeric : String -> Int -> Position -> Result Error (UInt64, Int)
+numeric s i pos = numericFrom s i pos 0 (toUInt64 0)
+
+-- The wildcard character at `i`, if there is one.
+wildcard : String -> Int -> Maybe Char
+wildcard s i =
+  let b = byteAt s i in if b == 42 or b == 120 or b == 88 then Just (charFromCode b) else Nothing
+
+dot : String -> Int -> Position -> Result Error Int
+dot s i pos =
+  if byteAt s i == 46
+    then Ok (i + 1)
+    else if atEnd s i then Err (UnexpectedEnd pos) else Err (UnexpectedCharAfter pos (charAt s i))
+
+isIdentByte : Int -> Bool
+isIdentByte b = (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 45
+
+-- `result`, unless the identifiers `s` in it are none at all.
+required : {a : Type} -> Position -> String -> a -> Result Error a
+required pos s result = if s == "" then Err (EmptySegment pos) else Ok result
+
+@terminating
+identifierFrom : String -> Int -> Position -> Int -> Int -> Bool -> Result Error (String, Int)
+identifierFrom s i pos acc seg nondigit =
+  let
+    b = byteAt s (i + acc + seg)
+  in if isIdentByte b
+    then identifierFrom s i pos acc (seg + 1) True
+    else if isDigit b
+      then identifierFrom s i pos acc (seg + 1) nondigit
+      else if seg == 0
+        then (if acc == 0 and b != 46 then Ok ("", i) else Err (EmptySegment pos))
+        else if pos == Position.Pre and seg > 1 and not nondigit and byteAt s (i + acc) == 48
+          then Err (LeadingZero pos)
+          else if b == 46
+            then identifierFrom s i pos (acc + seg + 1) 0 False
+            else Ok (stringSlice s i (i + acc + seg), i + acc + seg)
+
+-- Dot-separated identifiers of letters, digits and hyphens, perhaps none.
+identifier : String -> Int -> Position -> Result Error (String, Int)
+identifier s i pos = identifierFrom s i pos 0 0 False
+
+-- `text` as a version, or why it is not one.
+@pub
+parseVersion : String -> Result Error Version
+parseVersion text =
+  if stringByteLength text == 0
+    then Err Empty
+    else case numeric text 0 Position.Major of
+      Err e -> Err e
+      Ok (major, a) ->
+        case dot text a Position.Major of
+          Err e -> Err e
+          Ok b ->
+            case numeric text b Position.Minor of
+              Err e -> Err e
+              Ok (minor, c) ->
+                case dot text c Position.Minor of
+                  Err e -> Err e
+                  Ok d ->
+                    case numeric text d Position.Patch of
+                      Err e -> Err e
+                      Ok (patch, e) -> versionRest text major minor patch e
+
+versionRest : String -> UInt64 -> UInt64 -> UInt64 -> Int -> Result Error Version
+versionRest text major minor patch at =
+  let
+    base = Version { major = major, minor = minor, patch = patch, pre = "", build = "" }
+  in if atEnd text at
+    then Ok base
+    else let
+      preParsed =
+        if byteAt text at == 45
+          then (case identifier text (at + 1) Position.Pre of
+            Err e -> Err e
+            Ok (pre, next) -> required Position.Pre pre (pre, next, Position.Pre))
+          else Ok ("", at, Position.Patch)
+    in case preParsed of
+      Err e -> Err e
+      Ok (pre, at2, pos) ->
+        let
+          buildParsed =
+            if byteAt text at2 == 43
+              then (case identifier text (at2 + 1) Position.Build of
+                Err e -> Err e
+                Ok (build, next) -> required Position.Build build (build, next, Position.Build))
+              else Ok ("", at2, pos)
+        in case buildParsed of
+          Err e -> Err e
+          Ok (build, at3, pos2) ->
+            if atEnd text at3
+              then Ok { base | pre = pre, build = build }
+              else Err (UnexpectedCharAfter pos2 (charAt text at3))
+
+op : String -> Int -> (Op, Int)
+op s i =
+  let
+    b = byteAt s i
+  in let
+    next = byteAt s (i + 1)
+  in if b == 61
+    then (Op.Exact, i + 1)
+    else if b == 62
+      then (if next == 61 then (Op.GreaterEq, i + 2) else (Op.Greater, i + 1))
+      else if b == 60
+        then (if next == 61 then (Op.LessEq, i + 2) else (Op.Less, i + 1))
+        else if b == 126
+          then (Op.Tilde, i + 1)
+          else if b == 94 then (Op.Caret, i + 1) else (Op.Caret, i)
+
+-- One comparator from byte `i`: it, the position the parse ended in, and
+-- where it ended, trailing spaces skipped.
+comparator : String -> Int -> Result Error (Comparator, Position, Int)
+comparator s i =
+  case op s i of
+    (op0, afterOp) ->
+      let
+        defaultOp = afterOp == i
+      in case numeric s (skipSpaces s afterOp) Position.Major of
+        Err e -> Err e
+        Ok (major, a) ->
+          let
+            minorParsed =
+              if byteAt s a == 46
+                then (case wildcard s (a + 1) of
+                  Just w ->
+                    let
+                      op1 = if defaultOp then Op.Wildcard else op0
+                    in Ok (Nothing, a + 2, Position.Minor, True, op1)
+                  Nothing ->
+                    case numeric s (a + 1) Position.Minor of
+                      Err e -> Err e
+                      Ok (minor, b) -> Ok (Just minor, b, Position.Minor, False, op0))
+                else Ok (Nothing, a, Position.Major, False, op0)
+          in case minorParsed of
+            Err e -> Err e
+            Ok (minor, b, pos, hasWildcard, op1) ->
+              comparatorPatch s major minor b pos hasWildcard op1 defaultOp
+
+comparatorPatch
+   : String
+  -> UInt64
+  -> Maybe UInt64
+  -> Int
+  -> Position
+  -> Bool
+  -> Op
+  -> Bool
+  -> Result Error (Comparator, Position, Int)
+comparatorPatch s major minor at pos hasWildcard op1 defaultOp =
+  let
+    patchParsed =
+      if byteAt s at == 46
+        then (case wildcard s (at + 1) of
+          Just w -> Ok (Nothing, at + 2, Position.Patch, (if defaultOp then Op.Wildcard else op1))
+          Nothing ->
+            if hasWildcard
+              then Err UnexpectedAfterWildcard
+              else case numeric s (at + 1) Position.Patch of
+                Err e -> Err e
+                Ok (patch, b) -> Ok (Just patch, b, Position.Patch, op1))
+        else Ok (Nothing, at, pos, op1)
+  in case patchParsed of
+    Err e -> Err e
+    Ok (patch, b, pos2, op2) ->
+      let
+        hasPatch = patch != Nothing
+      in let
+        preParsed =
+          if hasPatch and byteAt s b == 45
+            then (case identifier s (b + 1) Position.Pre of
+              Err e -> Err e
+              Ok (pre, c) -> required Position.Pre pre (pre, c, Position.Pre))
+            else Ok ("", b, pos2)
+      in case preParsed of
+        Err e -> Err e
+        Ok (pre, c, pos3) ->
+          let
+            buildParsed =
+              if hasPatch and byteAt s c == 43
+                then (case identifier s (c + 1) Position.Build of
+                  Err e -> Err e
+                  Ok (build, d) -> required Position.Build build (d, Position.Build))
+                else Ok (c, pos3)
+          in case buildParsed of
+            Err e -> Err e
+            Ok (d, pos4) ->
+              let
+                cmp =
+                  Comparator { op = op2, major = major, minor = minor, patch = patch, pre = pre }
+              in Ok (cmp, pos4, skipSpaces s d)
+
+-- The comparators of a requirement from byte `i`, at most 32.
+@terminating
+comparators : String -> Int -> Int -> Result Error (List Comparator)
+comparators s i depth =
+  case comparator s i of
+    Err e ->
+      (case wildcard s i of
+        Just ch ->
+          let
+            rest = skipSpaces s (i + 1)
+          in if atEnd s rest or byteAt s rest == 44
+            then Err (WildcardNotTheOnlyComparator ch)
+            else Err e
+        Nothing -> Err e)
+    Ok (cmp, pos, next) ->
+      if atEnd s next
+        then Ok #[cmp]
+        else if byteAt s next != 44
+          then Err (ExpectedCommaFound pos (charAt s next))
+          else if depth + 1 == 32
+            then Err ExcessiveComparators
+            else case comparators s (skipSpaces s (next + 1)) (depth + 1) of
+              Err e -> Err e
+              Ok rest -> Ok (cmp :: rest)
+
+-- `text` as a requirement, such as `>=1.2.3, <1.8`, or why it is not one.
+@pub
+parseVersionReq : String -> Result Error VersionReq
+parseVersionReq text =
+  let
+    start = skipSpaces text 0
+  in case wildcard text start of
+    Just ch ->
+      let
+        rest = skipSpaces text (start + 1)
+      in if atEnd text rest
+        then Ok star
+        else if byteAt text rest == 44
+          then Err (WildcardNotTheOnlyComparator ch)
+          else Err UnexpectedAfterWildcard
+    Nothing ->
+      case comparators text start 0 of
+        Err e -> Err e
+        Ok cs -> Ok (VersionReq { comparators = cs })
+
+-- `text` as a single comparator, such as `^1.2`, or why it is not one.
+@pub
+parseComparator : String -> Result Error Comparator
+parseComparator text =
+  case comparator text (skipSpaces text 0) of
+    Err e -> Err e
+    Ok (cmp, pos, next) ->
+      if atEnd text next then Ok cmp else Err (UnexpectedCharAfter pos (charAt text next))
+
+-- `text`, if it is a valid pre-release: dot-separated identifiers, numeric
+-- ones without leading zeros. The empty string is valid, meaning none.
+@pub
+prerelease : String -> Result Error String
+prerelease text =
+  case identifier text 0 Position.Pre of
+    Err e -> Err e
+    Ok (pre, next) -> if atEnd text next then Ok pre else Err (IllegalCharacter Position.Pre)
+
+-- `text`, if it is valid build metadata: dot-separated identifiers. The empty
+-- string is valid, meaning none.
+@pub
+buildMetadata : String -> Result Error String
+buildMetadata text =
+  case identifier text 0 Position.Build of
+    Err e -> Err e
+    Ok (build, next) -> if atEnd text next then Ok build else Err (IllegalCharacter Position.Build)

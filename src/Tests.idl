@@ -1,0 +1,258 @@
+-- The port against the crate: every case in `Cases.idl`, whose expected results
+-- came from calling semver itself, plus a few examples.
+
+use Std.Test (assertEq)
+use Std.Collections.List as L
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Std.Ordering (Ordering)
+use Std.Ordering.Ordering.*
+use Semver.Cases (cases)
+use Semver.Types (Version, version, Op, Comparator, VersionReq, star, Error, errorMessage)
+use Semver.Parse (parseVersion, parseVersionReq, parseComparator, prerelease, buildMetadata)
+use Semver.Order (compareVersions, comparePrecedence, comparePrerelease, compareBuildMetadata)
+use Semver.Eval (matches, matchesComparator)
+use Semver.Display (versionText, comparatorText, versionReqText)
+
+digit : Int -> Int
+digit i = stringByteAt cases i - 48
+
+@terminating
+numFrom : Int -> Int -> Int -> Int -> Int
+numFrom i n k acc = if k >= n then acc else numFrom i n (k + 1) (acc * 64 + digit (i + k))
+
+-- An `n`-digit number at `i`, and where it ends.
+num : Int -> Int -> (Int, Int)
+num i n = (numFrom i n 0 0, i + n)
+
+-- A string at `i`, and where it ends.
+str : Int -> (String, Int)
+str i = let len = fst (num i 3) in (stringSlice cases (i + 3) (i + 3 + len), i + 3 + len)
+
+-- `n` strings from `i`, and where they end.
+@terminating
+strs : Int -> Int -> (List String, Int)
+strs i n =
+  if n <= 0
+    then (#[], i)
+    else let s = str i in let rest = strs (snd s) (n - 1) in (fst s :: fst rest, snd rest)
+
+-- `n` one-digit numbers from `i`, as text.
+@terminating
+flags : Int -> Int -> List String
+flags i n = if n <= 0 then #[] else "${fst (num i 1)}" :: flags (i + 1) (n - 1)
+
+opIndex : Op -> Int
+opIndex Op.Exact = 0
+opIndex Op.Greater = 1
+opIndex Op.GreaterEq = 2
+opIndex Op.Less = 3
+opIndex Op.LessEq = 4
+opIndex Op.Tilde = 5
+opIndex Op.Caret = 6
+opIndex Op.Wildcard = 7
+
+optText : Maybe UInt64 -> String
+optText (Just n) = "${n}"
+optText Nothing = "-"
+
+comparatorFields : Comparator -> List String
+comparatorFields c =
+  #[
+    "${opIndex (Comparator.op c)}",
+    "${Comparator.major c}",
+    optText (Comparator.minor c),
+    optText (Comparator.patch c),
+    Comparator.pre c,
+    comparatorText c
+  ]
+
+-- A comparator at `i` as the same fields, and where it ends.
+readComparator : Int -> (List String, Int)
+readComparator i =
+  let op = num i 1 in let rest = strs (snd op) 5 in ("${fst op}" :: fst rest, snd rest)
+
+-- A parse result at `i`, as fields -- `ok` reads a success -- and where it
+-- ends.
+readResult : Int -> (Int -> (List String, Int)) -> (List String, Int)
+readResult i ok =
+  let
+    flag = num i 1
+  in if fst flag == 1
+    then let r = ok (snd flag) in ("ok" :: fst r, snd r)
+    else let e = str (snd flag) in (#["error", fst e], snd e)
+
+resultFields : {a : Type} -> Result Error a -> (a -> List String) -> List String
+resultFields (Ok x) fields = "ok" :: fields x
+resultFields (Err e) fields = #["error", errorMessage e]
+
+@terminating
+readComparators : Int -> Int -> (List String, Int)
+readComparators at k =
+  if k <= 0
+    then (#[], at)
+    else let
+      c = readComparator at
+    in let rest = readComparators (snd c) (k - 1) in (L.append (fst c) (fst rest), snd rest)
+
+readReq : Int -> (List String, Int)
+readReq i =
+  let
+    n = num i 2
+  in let
+    cs = readComparators (snd n) (fst n)
+  in let d = str (snd cs) in ("${fst n}" :: L.append (fst cs) #[fst d], snd d)
+
+reqFields : VersionReq -> List String
+reqFields r =
+  "${L.length r.comparators}" :: L.append (L.concatMap comparatorFields r.comparators) #[
+    versionReqText r
+  ]
+
+versionFields : Version -> List String
+versionFields v =
+  #[
+    "${Version.major v}",
+    "${Version.minor v}",
+    "${Version.patch v}",
+    Version.pre v,
+    Version.build v,
+    versionText v
+  ]
+
+ordIndex : Ordering -> Int
+ordIndex Less = 0
+ordIndex Equal = 1
+ordIndex Greater = 2
+
+unwrap : Result Error Version -> Version
+unwrap (Ok v) = v
+unwrap (Err e) = version 0 0 0
+
+unwrapReq : Result Error VersionReq -> VersionReq
+unwrapReq (Ok r) = r
+unwrapReq (Err e) = star
+
+flag : Bool -> String
+flag b = if b then "1" else "0"
+
+-- One case at `i`: `(input, expected, actual, next)`.
+runCase : Int -> (String, List (List String), List (List String), Int)
+runCase i =
+  let
+    kind = fst (num i 1)
+  in if kind == 0
+    then let
+      t = str (i + 1)
+    in let
+      s = fst t
+    in let
+      v = readResult (snd t) (\at -> strs at 6)
+    in let
+      r = readResult (snd v) readReq
+    in let
+      c = readResult (snd r) readComparator
+    in let
+      p = readResult (snd c) (\at -> strs at 1)
+    in let
+      b = readResult (snd p) (\at -> strs at 1)
+    in let
+      expected = #[fst v, fst r, fst c, fst p, fst b]
+    in let
+      actual =
+        #[
+          resultFields (parseVersion s) versionFields,
+          resultFields (parseVersionReq s) reqFields,
+          resultFields (parseComparator s) comparatorFields,
+          resultFields (prerelease s) (\x -> #[x]),
+          resultFields (buildMetadata s) (\x -> #[x])
+        ]
+    in (s, expected, actual, snd b)
+    else if kind == 1
+      then let
+        a = str (i + 1)
+      in let
+        b = str (snd a)
+      in let
+        at = snd b
+      in let
+        expected = #[flags at 4]
+      in let
+        va = unwrap (parseVersion (fst a))
+      in let
+        vb = unwrap (parseVersion (fst b))
+      in let
+        actual =
+          #[
+            L.map (\o -> "${ordIndex o}") #[
+              compareVersions va vb,
+              comparePrecedence va vb,
+              comparePrerelease (Version.pre va) (Version.pre vb),
+              compareBuildMetadata (Version.build va) (Version.build vb)
+            ]
+          ]
+      in (fst a ++ " vs " ++ fst b, expected, actual, at + 4)
+      else let
+        r = str (i + 1)
+      in let
+        v = str (snd r)
+      in let
+        m = num (snd v) 1
+      in let
+        n = num (snd m) 2
+      in let
+        expected = #["${fst m}" :: flags (snd n) (fst n)]
+      in let
+        req = unwrapReq (parseVersionReq (fst r))
+      in let
+        ver = unwrap (parseVersion (fst v))
+      in let
+        actual =
+          #[flag (matches req ver) :: L.map (\c -> flag (matchesComparator c ver)) req.comparators]
+      in (fst r ++ " ~ " ++ fst v, expected, actual, snd n + fst n)
+
+-- The cases from `i` on where the port and the crate differ: (input,
+-- expected, actual), the latest first.
+@terminating
+check
+   : Int
+  -> List (String, List (List String), List (List String))
+  -> List (String, List (List String), List (List String))
+check i bad =
+  if i >= stringByteLength cases
+    then bad
+    else case runCase i of
+      (input, expected, got, next) ->
+        check next (if expected == got then bad else (input, expected, got) :: bad)
+
+@test
+resultsMatchTheCrate : () -> () ! Test
+resultsMatchTheCrate u =
+  assertEq (L.take 3 (L.reverse (check 0 #[]))) #[] "cases where the port and semver differ"
+
+@test
+examples : () -> () ! Test
+examples u =
+  let
+    req = unwrapReq (parseVersionReq ">=1.2.3, <1.8.0")
+  in let
+    a = assertEq (matches req (unwrap (parseVersion "1.4.0"))) True "in range"
+  in let
+    b = assertEq (matches req (unwrap (parseVersion "1.8.0"))) False "out of range"
+  in let
+    rc = unwrap (parseVersion "1.4.0-rc.1")
+  in let
+    c = assertEq (matches req rc) False "a pre-release needs asking for"
+  in let
+    d = assertEq (versionReqText (unwrapReq (parseVersionReq "1.2"))) "^1.2" "caret by default"
+  in let
+    e = assertEq (ordIndex (S.compare "a" "b")) 0 "strings"
+  in let
+    f =
+      assertEq
+        (ordIndex (compareVersions (unwrap (parseVersion "1.0.0-a.10")) (unwrap (parseVersion "1.0.0-a.9"))))
+        2
+        "numeric identifiers"
+  in case parseVersion "1.2.03" of
+    Err err -> assertEq (errorMessage err) "invalid leading zero in patch version number" "error"
+    Ok v -> assertEq (versionText v) "an error" "error"
