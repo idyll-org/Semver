@@ -27,7 +27,7 @@ Semver = { git = "https://github.com/idyll-org/Semver", branch = "main" }
 
 ## Use
 
-```
+```idris
 use Semver (parseVersionReq, parseVersion, matches, versionReqText)
 
 check : (Bool, String)
