@@ -13,13 +13,7 @@ use Semver.Escape (isEscaped)
 -- A version, as SemVer 2.0 defines one: `1.2.3-alpha.1+build.5`. `pre` and
 -- `build` are empty when the version has none.
 @pub
-record Version = {
-  major : UInt64,
-  minor : UInt64,
-  patch : UInt64,
-  pre : String,
-  build : String
-  }
+record Version = { major : UInt64, minor : UInt64, patch : UInt64, pre : String, build : String }
 
 -- `major.minor.patch`, with no pre-release or build metadata.
 @pub
@@ -31,7 +25,7 @@ version major minor patch =
     patch = toUInt64 patch,
     pre = "",
     build = ""
-    }
+  }
 
 -- How a comparator compares.
 @derive(PartialEq)
@@ -40,19 +34,19 @@ data Op
   -- `=I.J.K`: exactly this version; `=I.J` and `=I` any version they start.
   = Exact
   -- `>I.J.K`, `>I.J`, `>I`
-    | Greater
+  | Greater
   -- `>=I.J.K`, `>=I.J`, `>=I`
-    | GreaterEq
+  | GreaterEq
   -- `<I.J.K`, `<I.J`, `<I`
-    | Less
+  | Less
   -- `<=I.J.K`, `<=I.J`, `<=I`
-    | LessEq
+  | LessEq
   -- `~I.J.K`: at least I.J.K, below I.(J+1).0; `~I.J`, `~I` alike.
-    | Tilde
+  | Tilde
   -- `^I.J.K`, or plain `I.J.K`: no change to the leftmost non-zero part.
-    | Caret
+  | Caret
   -- `I.J.*`, `I.*`
-    | Wildcard
+  | Wildcard
 
 -- One part of a requirement, such as `>=1.2`.
 @pub
@@ -62,14 +56,12 @@ record Comparator = {
   minor : Maybe UInt64,
   patch : Maybe UInt64,
   pre : String
-  }
+}
 
 -- A requirement: the comparators a version has to satisfy, all of them. None
 -- at all is `*`, which every release satisfies.
 @pub
-record VersionReq = {
-  comparators : List Comparator
-  }
+record VersionReq = { comparators : List Comparator }
 
 @pub
 star : VersionReq
@@ -83,17 +75,17 @@ data Position = Major | Minor | Patch | Pre | Build
 @pub
 data Error
   = Empty
-    | UnexpectedEnd Position
-    | UnexpectedChar Position Char
-    | UnexpectedCharAfter Position Char
-    | ExpectedCommaFound Position Char
-    | LeadingZero Position
-    | Overflow Position
-    | EmptySegment Position
-    | IllegalCharacter Position
-    | WildcardNotTheOnlyComparator Char
-    | UnexpectedAfterWildcard
-    | ExcessiveComparators
+  | UnexpectedEnd Position
+  | UnexpectedChar Position Char
+  | UnexpectedCharAfter Position Char
+  | ExpectedCommaFound Position Char
+  | LeadingZero Position
+  | Overflow Position
+  | EmptySegment Position
+  | IllegalCharacter Position
+  | WildcardNotTheOnlyComparator Char
+  | UnexpectedAfterWildcard
+  | ExcessiveComparators
 
 positionText : Position -> String
 positionText Position.Major = "major version number"
