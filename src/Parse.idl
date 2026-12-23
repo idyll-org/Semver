@@ -9,7 +9,9 @@ use Semver.Types (Version, Op, Comparator, VersionReq, Position, Error, star)
 use Semver.Types.Error.*
 
 byteAt : String -> Int -> Int
-byteAt s i = if i < stringByteLength s then stringByteAt s i else 0 - 1
+byteAt s i
+  | i < stringByteLength s = stringByteAt s i
+  | otherwise = 0 - 1
 
 atEnd : String -> Int -> Bool
 atEnd s i = i >= stringByteLength s
@@ -23,7 +25,9 @@ isDigit b = b >= 48 and b <= 57
 
 @terminating
 skipSpaces : String -> Int -> Int
-skipSpaces s i = if byteAt s i == 32 then skipSpaces s (i + 1) else i
+skipSpaces s i
+  | byteAt s i == 32 = skipSpaces s (i + 1)
+  | otherwise = i
 
 -- u64::MAX is 18446744073709551615.
 tenth : UInt64
@@ -56,17 +60,19 @@ wildcard s i =
   let b = byteAt s i in if b == 42 or b == 120 or b == 88 then Just (charFromCode b) else Nothing
 
 dot : String -> Int -> Position -> Result Error Int
-dot s i pos =
-  if byteAt s i == 46
-    then Ok (i + 1)
-    else if atEnd s i then Err (UnexpectedEnd pos) else Err (UnexpectedCharAfter pos (charAt s i))
+dot s i pos
+  | byteAt s i == 46 = Ok (i + 1)
+  | atEnd s i = Err (UnexpectedEnd pos)
+  | otherwise = Err (UnexpectedCharAfter pos (charAt s i))
 
 isIdentByte : Int -> Bool
 isIdentByte b = (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 45
 
 -- `result`, unless the identifiers `s` in it are none at all.
 required : {a : Type} -> Position -> String -> a -> Result Error a
-required pos s result = if s == "" then Err (EmptySegment pos) else Ok result
+required pos s result
+  | s == "" = Err (EmptySegment pos)
+  | otherwise = Ok result
 
 @terminating
 identifierFrom : String -> Int -> Position -> Int -> Int -> Bool -> Result Error (String, Int)
@@ -92,10 +98,10 @@ identifier s i pos = identifierFrom s i pos 0 0 False
 -- `text` as a version, or why it is not one.
 @pub
 parseVersion : String -> Result Error Version
-parseVersion text =
-  if stringByteLength text == 0
-    then Err Empty
-    else case numeric text 0 Position.Major of
+parseVersion text
+  | stringByteLength text == 0 = Err Empty
+  | otherwise =
+    case numeric text 0 Position.Major of
       Err e -> Err e
       Ok (major, a) ->
         case dot text a Position.Major of

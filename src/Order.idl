@@ -22,10 +22,16 @@ orElse Equal next = next ()
 orElse Greater next = Greater
 
 compareInt : Int -> Int -> Ordering
-compareInt x y = if x < y then Less else if y < x then Greater else Equal
+compareInt x y
+  | x < y = Less
+  | y < x = Greater
+  | otherwise = Equal
 
 compareU64 : UInt64 -> UInt64 -> Ordering
-compareU64 x y = if x < y then Less else if y < x then Greater else Equal
+compareU64 x y
+  | x < y = Less
+  | y < x = Greater
+  | otherwise = Equal
 
 -- Compare two lists of identifiers a pair at a time, `each` comparing a
 -- pair; more identifiers win when the others are equal.
@@ -51,7 +57,9 @@ preIdentifier x y =
 
 @terminating
 zerosEnd : String -> Int -> Int
-zerosEnd s i = if i < stringByteLength s and stringByteAt s i == 48 then zerosEnd s (i + 1) else i
+zerosEnd s i
+  | i < stringByteLength s and stringByteAt s i == 48 = zerosEnd s (i + 1)
+  | otherwise = i
 
 trimZeros : String -> String
 trimZeros s = stringSlice s (zerosEnd s 0) (stringByteLength s)
@@ -74,16 +82,19 @@ buildIdentifier x y =
 -- identifiers compare as numbers and before any others.
 @pub
 comparePrerelease : String -> String -> Ordering
-comparePrerelease a b =
-  if a == b
-    then Equal
-    else if a == "" then Greater else if b == "" then Less else byIdentifiers preIdentifier a b
+comparePrerelease a b
+  | a == b = Equal
+  | a == "" = Greater
+  | b == "" = Less
+  | otherwise = byIdentifiers preIdentifier a b
 
 -- How two sets of build metadata order. SemVer gives build metadata no
 -- precedence, but the crate orders it so that versions sort totally.
 @pub
 compareBuildMetadata : String -> String -> Ordering
-compareBuildMetadata a b = if a == b then Equal else byIdentifiers buildIdentifier a b
+compareBuildMetadata a b
+  | a == b = Equal
+  | otherwise = byIdentifiers buildIdentifier a b
 
 -- How `a` and `b` order by SemVer precedence: build metadata is ignored.
 @pub

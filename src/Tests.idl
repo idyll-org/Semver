@@ -19,7 +19,9 @@ digit i = stringByteAt cases i - 48
 
 @terminating
 numFrom : Int -> Int -> Int -> Int -> Int
-numFrom i n k acc = if k >= n then acc else numFrom i n (k + 1) (acc * 64 + digit (i + k))
+numFrom i n k acc
+  | k >= n = acc
+  | otherwise = numFrom i n (k + 1) (acc * 64 + digit (i + k))
 
 -- An `n`-digit number at `i`, and where it ends.
 num : Int -> Int -> (Int, Int)
@@ -32,15 +34,16 @@ str i = let len = fst (num i 3) in (stringSlice cases (i + 3) (i + 3 + len), i +
 -- `n` strings from `i`, and where they end.
 @terminating
 strs : Int -> Int -> (List String, Int)
-strs i n =
-  if n <= 0
-    then (#[], i)
-    else let s = str i in let rest = strs (snd s) (n - 1) in (fst s :: fst rest, snd rest)
+strs i n
+  | n <= 0 = (#[], i)
+  | otherwise = let s = str i in let rest = strs (snd s) (n - 1) in (fst s :: fst rest, snd rest)
 
 -- `n` one-digit numbers from `i`, as text.
 @terminating
 flags : Int -> Int -> List String
-flags i n = if n <= 0 then #[] else "${fst (num i 1)}" :: flags (i + 1) (n - 1)
+flags i n
+  | n <= 0 = #[]
+  | otherwise = "${fst (num i 1)}" :: flags (i + 1) (n - 1)
 
 opIndex : Op -> Int
 opIndex Op.Exact = 0
@@ -88,10 +91,10 @@ resultFields (Err e) fields = #["error", errorMessage e]
 
 @terminating
 readComparators : Int -> Int -> (List String, Int)
-readComparators at k =
-  if k <= 0
-    then (#[], at)
-    else let
+readComparators at k
+  | k <= 0 = (#[], at)
+  | otherwise =
+    let
       c = readComparator at
     in let rest = readComparators (snd c) (k - 1) in (L.append (fst c) (fst rest), snd rest)
 
@@ -134,7 +137,9 @@ unwrapReq (Ok r) = r
 unwrapReq (Err e) = star
 
 flag : Bool -> String
-flag b = if b then "1" else "0"
+flag b
+  | b = "1"
+  | otherwise = "0"
 
 -- One case at `i`: `(input, expected, actual, next)`.
 runCase : Int -> (String, List (List String), List (List String), Int)
@@ -218,10 +223,10 @@ check
    : Int
   -> List (String, List (List String), List (List String))
   -> List (String, List (List String), List (List String))
-check i bad =
-  if i >= stringByteLength cases
-    then bad
-    else case runCase i of
+check i bad
+  | i >= stringByteLength cases = bad
+  | otherwise =
+    case runCase i of
       (input, expected, got, next) ->
         check next (if expected == got then bad else (input, expected, got) :: bad)
 
