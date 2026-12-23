@@ -13,10 +13,10 @@ codePoint i = pair i * 4096 + pair (i + 2)
 
 @terminating
 searchFrom : Int -> Int -> Int -> Bool
-searchFrom cp lo hi =
-  if lo >= hi
-    then False
-    else let
+searchFrom cp lo hi
+  | lo >= hi = False
+  | otherwise =
+    let
       mid = (lo + hi) / 2
     in let
       at = mid * 8

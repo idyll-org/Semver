@@ -49,5 +49,6 @@ comparatorText c =
 -- The comparators joined with `, `, or `*` for none.
 @pub
 versionReqText : VersionReq -> String
-versionReqText r =
-  if L.isEmpty r.comparators then "*" else S.join ", " (L.map comparatorText r.comparators)
+versionReqText r
+  | L.isEmpty r.comparators = "*"
+  | otherwise = S.join ", " (L.map comparatorText r.comparators)

@@ -32,10 +32,10 @@ matchesExact c v =
     and (Version.pre v) == (Comparator.pre c)
 
 matchesGreater : Comparator -> Version -> Bool
-matchesGreater c v =
-  if (Version.major v) != (Comparator.major c)
-    then (Version.major v) > (Comparator.major c)
-    else case (Comparator.minor c) of
+matchesGreater c v
+  | (Version.major v) != (Comparator.major c) = (Version.major v) > (Comparator.major c)
+  | otherwise =
+    case (Comparator.minor c) of
       Nothing -> False
       Just minor ->
         if (Version.minor v) != minor
@@ -48,10 +48,10 @@ matchesGreater c v =
                 else isGreater (preCompare v c)
 
 matchesLess : Comparator -> Version -> Bool
-matchesLess c v =
-  if (Version.major v) != (Comparator.major c)
-    then (Version.major v) < (Comparator.major c)
-    else case (Comparator.minor c) of
+matchesLess c v
+  | (Version.major v) != (Comparator.major c) = (Version.major v) < (Comparator.major c)
+  | otherwise =
+    case (Comparator.minor c) of
       Nothing -> False
       Just minor ->
         if (Version.minor v) != minor
@@ -64,17 +64,16 @@ matchesLess c v =
                 else isLess (preCompare v c)
 
 matchesTilde : Comparator -> Version -> Bool
-matchesTilde c v =
-  if (Version.major v) != (Comparator.major c)
-    then False
-    else if (case (Comparator.minor c) of { Just m -> (Version.minor v) != m; Nothing -> False })
-      then False
-      else case (Comparator.patch c) of
-        Just patch ->
-          if (Version.patch v) != patch
-            then (Version.patch v) > patch
-            else not (isLess (preCompare v c))
-        Nothing -> not (isLess (preCompare v c))
+matchesTilde c v
+  | (Version.major v) != (Comparator.major c) = False
+  | case (Comparator.minor c) of { Just m -> (Version.minor v) != m; Nothing -> False } = False
+  | otherwise =
+    case (Comparator.patch c) of
+      Just patch ->
+        if (Version.patch v) != patch
+          then (Version.patch v) > patch
+          else not (isLess (preCompare v c))
+      Nothing -> not (isLess (preCompare v c))
 
 matchesCaret : Comparator -> Version -> Bool
 matchesCaret c v =
