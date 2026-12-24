@@ -259,16 +259,14 @@ comparators s i depth =
             then Err (WildcardNotTheOnlyComparator ch)
             else Err e
         Nothing -> Err e)
-    Ok (cmp, pos, next) ->
-      if atEnd s next
-        then Ok #[cmp]
-        else if byteAt s next != 44
-          then Err (ExpectedCommaFound pos (charAt s next))
-          else if depth + 1 == 32
-            then Err ExcessiveComparators
-            else case comparators s (skipSpaces s (next + 1)) (depth + 1) of
-              Err e -> Err e
-              Ok rest -> Ok (cmp :: rest)
+    Ok (cmp, pos, next)
+      | atEnd s next -> Ok #[cmp]
+      | byteAt s next != 44 -> Err (ExpectedCommaFound pos (charAt s next))
+      | depth + 1 == 32 -> Err ExcessiveComparators
+      | otherwise ->
+        case comparators s (skipSpaces s (next + 1)) (depth + 1) of
+          Err e -> Err e
+          Ok rest -> Ok (cmp :: rest)
 
 -- `text` as a requirement, such as `>=1.2.3, <1.8`, or why it is not one.
 @pub

@@ -89,22 +89,21 @@ matchesCaret c v =
             if (Comparator.major c) > zero
               then (Version.minor v) >= minor
               else (Version.minor v) == minor
-          Just patch ->
-            if (Comparator.major c) > zero
-              then if (Version.minor v) != minor
+          Just patch
+            | (Comparator.major c) > zero ->
+              if (Version.minor v) != minor
                 then (Version.minor v) > minor
                 else if (Version.patch v) != patch
                   then (Version.patch v) > patch
                   else not (isLess (preCompare v c))
-              else if minor > zero
-                then if (Version.minor v) != minor
-                  then False
-                  else if (Version.patch v) != patch
-                    then (Version.patch v) > patch
-                    else not (isLess (preCompare v c))
-                else if (Version.minor v) != minor or (Version.patch v) != patch
-                  then False
+            | minor > zero ->
+              if (Version.minor v) != minor
+                then False
+                else if (Version.patch v) != patch
+                  then (Version.patch v) > patch
                   else not (isLess (preCompare v c))
+            | (Version.minor v) != minor or (Version.patch v) != patch -> False
+            | otherwise -> not (isLess (preCompare v c))
 
 matchesImpl : Comparator -> Version -> Bool
 matchesImpl c v =
