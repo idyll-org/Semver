@@ -151,11 +151,9 @@ flag b
 
 -- One case at `i`: `(input, expected, actual, next)`.
 runCase : Int -> (String, List (List String), List (List String), Int)
-runCase i =
-  let
-    kind = fst (num i 1)
-  in if kind == 0
-    then let
+runCase i
+  | kind == 0 =
+    let
       t = str (i + 1)
       s = fst t
       v = readResult (snd t) (\at -> strs at 6)
@@ -173,35 +171,38 @@ runCase i =
           resultFields (buildMetadata s) (\x -> #[x])
         ]
     in (s, expected, actual, snd b)
-    else if kind == 1
-      then let
-        a = str (i + 1)
-        b = str (snd a)
-        at = snd b
-        expected = #[flags at 4]
-        va = unwrap (parseVersion (fst a))
-        vb = unwrap (parseVersion (fst b))
-        actual =
-          #[
-            L.map (\o -> "${ordIndex o}") #[
-              compareVersions va vb,
-              comparePrecedence va vb,
-              comparePrerelease (Version.pre va) (Version.pre vb),
-              compareBuildMetadata (Version.build va) (Version.build vb)
-            ]
+  | kind == 1 =
+    let
+      a = str (i + 1)
+      b = str (snd a)
+      at = snd b
+      expected = #[flags at 4]
+      va = unwrap (parseVersion (fst a))
+      vb = unwrap (parseVersion (fst b))
+      actual =
+        #[
+          L.map (\o -> "${ordIndex o}") #[
+            compareVersions va vb,
+            comparePrecedence va vb,
+            comparePrerelease (Version.pre va) (Version.pre vb),
+            compareBuildMetadata (Version.build va) (Version.build vb)
           ]
-      in (fst a ++ " vs " ++ fst b, expected, actual, at + 4)
-      else let
-        r = str (i + 1)
-        v = str (snd r)
-        m = num (snd v) 1
-        n = num (snd m) 2
-        expected = #["${fst m}" :: flags (snd n) (fst n)]
-        req = unwrapReq (parseVersionReq (fst r))
-        ver = unwrap (parseVersion (fst v))
-        actual =
-          #[flag (matches req ver) :: L.map (\c -> flag (matchesComparator c ver)) req.comparators]
-      in (fst r ++ " ~ " ++ fst v, expected, actual, snd n + fst n)
+        ]
+    in (fst a ++ " vs " ++ fst b, expected, actual, at + 4)
+  | otherwise =
+    let
+      r = str (i + 1)
+      v = str (snd r)
+      m = num (snd v) 1
+      n = num (snd m) 2
+      expected = #["${fst m}" :: flags (snd n) (fst n)]
+      req = unwrapReq (parseVersionReq (fst r))
+      ver = unwrap (parseVersion (fst v))
+      actual =
+        #[flag (matches req ver) :: L.map (\c -> flag (matchesComparator c ver)) req.comparators]
+    in (fst r ++ " ~ " ++ fst v, expected, actual, snd n + fst n)
+  where
+    kind = fst (num i 1)
 
 -- The cases from `i` on where the port and the crate differ: (input,
 -- expected, actual), the latest first.
