@@ -18,7 +18,6 @@ searchFrom cp lo hi
   | otherwise =
     let
       mid = (lo + hi) / 2
-    in let
       at = mid * 8
     in if cp < codePoint at
       then searchFrom cp lo mid
