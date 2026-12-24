@@ -35,20 +35,20 @@ tenth = toUInt64 1844674407370955161
 
 @terminating
 numericFrom : String -> Int -> Position -> Int -> UInt64 -> Result Error (UInt64, Int)
-numericFrom s i pos len value =
-  let
-    b = byteAt s (i + len)
-  in if not (isDigit b)
-    then if len > 0
+numericFrom s i pos len value
+  | not (isDigit b) =
+    if len > 0
       then Ok (value, i + len)
       else if atEnd s i then Err (UnexpectedEnd pos) else Err (UnexpectedChar pos (charAt s i))
-    else if value == toUInt64 0 and len > 0
-      then Err (LeadingZero pos)
-      else let
-        d = toUInt64 (b - 48)
-      in if value > tenth or (value == tenth and d > toUInt64 5)
-        then Err (Overflow pos)
-        else numericFrom s i pos (len + 1) (value * toUInt64 10 + d)
+  | value == toUInt64 0 and len > 0 = Err (LeadingZero pos)
+  | otherwise =
+    let
+      d = toUInt64 (b - 48)
+    in if value > tenth or (value == tenth and d > toUInt64 5)
+      then Err (Overflow pos)
+      else numericFrom s i pos (len + 1) (value * toUInt64 10 + d)
+  where
+    b = byteAt s (i + len)
 
 -- A number with no leading zero, fitting 64 bits.
 numeric : String -> Int -> Position -> Result Error (UInt64, Int)
@@ -76,20 +76,16 @@ required pos s result
 
 @terminating
 identifierFrom : String -> Int -> Position -> Int -> Int -> Bool -> Result Error (String, Int)
-identifierFrom s i pos acc seg nondigit =
-  let
+identifierFrom s i pos acc seg nondigit
+  | isIdentByte b = identifierFrom s i pos acc (seg + 1) True
+  | isDigit b = identifierFrom s i pos acc (seg + 1) nondigit
+  | seg == 0 = if acc == 0 and b != 46 then Ok ("", i) else Err (EmptySegment pos)
+  | pos == Position.Pre and seg > 1 and not nondigit and byteAt s (i + acc) == 48 =
+    Err (LeadingZero pos)
+  | b == 46 = identifierFrom s i pos (acc + seg + 1) 0 False
+  | otherwise = Ok (stringSlice s i (i + acc + seg), i + acc + seg)
+  where
     b = byteAt s (i + acc + seg)
-  in if isIdentByte b
-    then identifierFrom s i pos acc (seg + 1) True
-    else if isDigit b
-      then identifierFrom s i pos acc (seg + 1) nondigit
-      else if seg == 0
-        then (if acc == 0 and b != 46 then Ok ("", i) else Err (EmptySegment pos))
-        else if pos == Position.Pre and seg > 1 and not nondigit and byteAt s (i + acc) == 48
-          then Err (LeadingZero pos)
-          else if b == 46
-            then identifierFrom s i pos (acc + seg + 1) 0 False
-            else Ok (stringSlice s i (i + acc + seg), i + acc + seg)
 
 -- Dot-separated identifiers of letters, digits and hyphens, perhaps none.
 identifier : String -> Int -> Position -> Result Error (String, Int)
@@ -148,19 +144,16 @@ versionRest text major minor patch at =
               else Err (UnexpectedCharAfter pos2 (charAt text at3))
 
 op : String -> Int -> (Op, Int)
-op s i =
-  let
+op s i
+  | b == 61 = (Op.Exact, i + 1)
+  | b == 62 = if next == 61 then (Op.GreaterEq, i + 2) else (Op.Greater, i + 1)
+  | b == 60 = if next == 61 then (Op.LessEq, i + 2) else (Op.Less, i + 1)
+  | b == 126 = (Op.Tilde, i + 1)
+  | b == 94 = (Op.Caret, i + 1)
+  | otherwise = (Op.Caret, i)
+  where
     b = byteAt s i
     next = byteAt s (i + 1)
-  in if b == 61
-    then (Op.Exact, i + 1)
-    else if b == 62
-      then (if next == 61 then (Op.GreaterEq, i + 2) else (Op.Greater, i + 1))
-      else if b == 60
-        then (if next == 61 then (Op.LessEq, i + 2) else (Op.Less, i + 1))
-        else if b == 126
-          then (Op.Tilde, i + 1)
-          else if b == 94 then (Op.Caret, i + 1) else (Op.Caret, i)
 
 -- One comparator from byte `i`: it, the position the parse ended in, and
 -- where it ended, trailing spaces skipped.
