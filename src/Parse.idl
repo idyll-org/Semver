@@ -42,8 +42,7 @@ numericFrom s i pos len value
       else if atEnd s i then Err (UnexpectedEnd pos) else Err (UnexpectedChar pos (charAt s i))
   | value == toUInt64 0 and len > 0 = Err (LeadingZero pos)
   | otherwise =
-    let
-      d = toUInt64 (b - 48)
+    let d = toUInt64 (b - 48)
     in if value > tenth or (value == tenth and d > toUInt64 5)
       then Err (Overflow pos)
       else numericFrom s i pos (len + 1) (value * toUInt64 10 + d)
@@ -115,33 +114,31 @@ parseVersion text
 
 versionRest : String -> UInt64 -> UInt64 -> UInt64 -> Int -> Result Error Version
 versionRest text major minor patch at =
-  let
-    base = Version { major = major, minor = minor, patch = patch, pre = "", build = "" }
+  let base = Version { major = major, minor = minor, patch = patch, pre = "", build = "" }
   in if atEnd text at
     then Ok base
-    else let
-      preParsed =
-        if byteAt text at == 45
-          then (case identifier text (at + 1) Position.Pre of
-            Err e -> Err e
-            Ok (pre, next) -> required Position.Pre pre (pre, next, Position.Pre))
-          else Ok ("", at, Position.Patch)
-    in case preParsed of
-      Err e -> Err e
-      Ok (pre, at2, pos) ->
-        let
-          buildParsed =
-            if byteAt text at2 == 43
-              then (case identifier text (at2 + 1) Position.Build of
-                Err e -> Err e
-                Ok (build, next) -> required Position.Build build (build, next, Position.Build))
-              else Ok ("", at2, pos)
-        in case buildParsed of
-          Err e -> Err e
-          Ok (build, at3, pos2) ->
-            if atEnd text at3
-              then Ok { base | pre = pre, build = build }
-              else Err (UnexpectedCharAfter pos2 (charAt text at3))
+    else let preParsed =
+               if byteAt text at == 45
+                 then (case identifier text (at + 1) Position.Pre of
+                   Err e -> Err e
+                   Ok (pre, next) -> required Position.Pre pre (pre, next, Position.Pre))
+                 else Ok ("", at, Position.Patch)
+         in case preParsed of
+           Err e -> Err e
+           Ok (pre, at2, pos) ->
+             let buildParsed =
+                   if byteAt text at2 == 43
+                     then (case identifier text (at2 + 1) Position.Build of
+                       Err e -> Err e
+                       Ok (build, next) ->
+                         required Position.Build build (build, next, Position.Build))
+                     else Ok ("", at2, pos)
+             in case buildParsed of
+               Err e -> Err e
+               Ok (build, at3, pos2) ->
+                 if atEnd text at3
+                   then Ok { base | pre = pre, build = build }
+                   else Err (UnexpectedCharAfter pos2 (charAt text at3))
 
 op : String -> Int -> (Op, Int)
 op s i
@@ -161,24 +158,21 @@ comparator : String -> Int -> Result Error (Comparator, Position, Int)
 comparator s i =
   case op s i of
     (op0, afterOp) ->
-      let
-        defaultOp = afterOp == i
+      let defaultOp = afterOp == i
       in case numeric s (skipSpaces s afterOp) Position.Major of
         Err e -> Err e
         Ok (major, a) ->
-          let
-            minorParsed =
-              if byteAt s a == 46
-                then (case wildcard s (a + 1) of
-                  Just w ->
-                    let
-                      op1 = if defaultOp then Op.Wildcard else op0
-                    in Ok (Nothing, a + 2, Position.Minor, True, op1)
-                  Nothing ->
-                    case numeric s (a + 1) Position.Minor of
-                      Err e -> Err e
-                      Ok (minor, b) -> Ok (Just minor, b, Position.Minor, False, op0))
-                else Ok (Nothing, a, Position.Major, False, op0)
+          let minorParsed =
+                if byteAt s a == 46
+                  then (case wildcard s (a + 1) of
+                    Just w ->
+                      let op1 = if defaultOp then Op.Wildcard else op0
+                      in Ok (Nothing, a + 2, Position.Minor, True, op1)
+                    Nothing ->
+                      case numeric s (a + 1) Position.Minor of
+                        Err e -> Err e
+                        Ok (minor, b) -> Ok (Just minor, b, Position.Minor, False, op0))
+                  else Ok (Nothing, a, Position.Major, False, op0)
           in case minorParsed of
             Err e -> Err e
             Ok (minor, b, pos, hasWildcard, op1) ->
@@ -195,45 +189,41 @@ comparatorPatch
   -> Bool
   -> Result Error (Comparator, Position, Int)
 comparatorPatch s major minor at pos hasWildcard op1 defaultOp =
-  let
-    patchParsed =
-      if byteAt s at == 46
-        then (case wildcard s (at + 1) of
-          Just w -> Ok (Nothing, at + 2, Position.Patch, (if defaultOp then Op.Wildcard else op1))
-          Nothing ->
-            if hasWildcard
-              then Err UnexpectedAfterWildcard
-              else case numeric s (at + 1) Position.Patch of
-                Err e -> Err e
-                Ok (patch, b) -> Ok (Just patch, b, Position.Patch, op1))
-        else Ok (Nothing, at, pos, op1)
+  let patchParsed =
+        if byteAt s at == 46
+          then (case wildcard s (at + 1) of
+            Just w -> Ok (Nothing, at + 2, Position.Patch, (if defaultOp then Op.Wildcard else op1))
+            Nothing ->
+              if hasWildcard
+                then Err UnexpectedAfterWildcard
+                else case numeric s (at + 1) Position.Patch of
+                  Err e -> Err e
+                  Ok (patch, b) -> Ok (Just patch, b, Position.Patch, op1))
+          else Ok (Nothing, at, pos, op1)
   in case patchParsed of
     Err e -> Err e
     Ok (patch, b, pos2, op2) ->
-      let
-        hasPatch = patch != Nothing
-        preParsed =
-          if hasPatch and byteAt s b == 45
-            then (case identifier s (b + 1) Position.Pre of
-              Err e -> Err e
-              Ok (pre, c) -> required Position.Pre pre (pre, c, Position.Pre))
-            else Ok ("", b, pos2)
+      let hasPatch = patch != Nothing
+          preParsed =
+            if hasPatch and byteAt s b == 45
+              then (case identifier s (b + 1) Position.Pre of
+                Err e -> Err e
+                Ok (pre, c) -> required Position.Pre pre (pre, c, Position.Pre))
+              else Ok ("", b, pos2)
       in case preParsed of
         Err e -> Err e
         Ok (pre, c, pos3) ->
-          let
-            buildParsed =
-              if hasPatch and byteAt s c == 43
-                then (case identifier s (c + 1) Position.Build of
-                  Err e -> Err e
-                  Ok (build, d) -> required Position.Build build (d, Position.Build))
-                else Ok (c, pos3)
+          let buildParsed =
+                if hasPatch and byteAt s c == 43
+                  then (case identifier s (c + 1) Position.Build of
+                    Err e -> Err e
+                    Ok (build, d) -> required Position.Build build (d, Position.Build))
+                  else Ok (c, pos3)
           in case buildParsed of
             Err e -> Err e
             Ok (d, pos4) ->
-              let
-                cmp =
-                  Comparator { op = op2, major = major, minor = minor, patch = patch, pre = pre }
+              let cmp =
+                    Comparator { op = op2, major = major, minor = minor, patch = patch, pre = pre }
               in Ok (cmp, pos4, skipSpaces s d)
 
 -- The comparators of a requirement from byte `i`, at most 32.
@@ -244,8 +234,7 @@ comparators s i depth =
     Err e ->
       (case wildcard s i of
         Just ch ->
-          let
-            rest = skipSpaces s (i + 1)
+          let rest = skipSpaces s (i + 1)
           in if atEnd s rest or byteAt s rest == 44
             then Err (WildcardNotTheOnlyComparator ch)
             else Err e
@@ -263,12 +252,10 @@ comparators s i depth =
 @pub
 parseVersionReq : String -> Result Error VersionReq
 parseVersionReq text =
-  let
-    start = skipSpaces text 0
+  let start = skipSpaces text 0
   in case wildcard text start of
     Just ch ->
-      let
-        rest = skipSpaces text (start + 1)
+      let rest = skipSpaces text (start + 1)
       in if atEnd text rest
         then Ok star
         else if byteAt text rest == 44

@@ -77,8 +77,7 @@ matchesTilde c v
 
 matchesCaret : Comparator -> Version -> Bool
 matchesCaret c v =
-  let
-    zero = toUInt64 0
+  let zero = toUInt64 0
   in if (Version.major v) != (Comparator.major c)
     then False
     else case (Comparator.minor c) of
