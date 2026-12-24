@@ -13,7 +13,6 @@ versionText : Version -> String
 versionText v =
   let
     pre = if (Version.pre v) == "" then "" else "-" ++ (Version.pre v)
-  in let
     build = if v.build == "" then "" else "+" ++ v.build
   in "${(Version.major v)}.${(Version.minor v)}.${(Version.patch v)}${pre}${build}"
 
@@ -33,7 +32,6 @@ comparatorText : Comparator -> String
 comparatorText c =
   let
     wild = if c.op == Op.Wildcard then ".*" else ""
-  in let
     rest =
       case (Comparator.minor c) of
         Nothing -> wild

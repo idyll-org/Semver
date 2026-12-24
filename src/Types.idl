@@ -99,9 +99,9 @@ hexDigits : Int -> String
 hexDigits n =
   let
     d = n % 16
-  in let
     c = if d < 10 then charFromCode (48 + d) else charFromCode (87 + d)
-  in let rest = if n >= 16 then hexDigits (n / 16) else "" in rest ++ charsToString #[c; ]
+    rest = if n >= 16 then hexDigits (n / 16) else ""
+  in rest ++ charsToString #[c; ]
 
 -- `c` as Rust's `{:?}` writes it, except that NUL is `'\0'`, as the crate
 -- makes it.
@@ -110,7 +110,6 @@ quoted : Char -> String
 quoted c =
   let
     cp = charCode c
-  in let
     body =
       if cp == 0
         then "\\0"

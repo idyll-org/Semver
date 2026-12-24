@@ -151,7 +151,6 @@ op : String -> Int -> (Op, Int)
 op s i =
   let
     b = byteAt s i
-  in let
     next = byteAt s (i + 1)
   in if b == 61
     then (Op.Exact, i + 1)
@@ -220,7 +219,6 @@ comparatorPatch s major minor at pos hasWildcard op1 defaultOp =
     Ok (patch, b, pos2, op2) ->
       let
         hasPatch = patch != Nothing
-      in let
         preParsed =
           if hasPatch and byteAt s b == 45
             then (case identifier s (b + 1) Position.Pre of

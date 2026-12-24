@@ -70,7 +70,6 @@ buildIdentifier x y =
     (True, True) ->
       let
         xv = trimZeros x
-      in let
         yv = trimZeros y
       in orElse (compareInt (stringByteLength xv) (stringByteLength yv)) (\u ->
         orElse (S.compare xv yv) (\w -> compareInt (stringByteLength x) (stringByteLength y)))
