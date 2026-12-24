@@ -177,8 +177,8 @@ runCase i
       b = str (snd a)
       at = snd b
       expected = #[flags at 4]
-      va = unwrap (parseVersion (fst a))
-      vb = unwrap (parseVersion (fst b))
+      va = a |> fst |> parseVersion |> unwrap
+      vb = b |> fst |> parseVersion |> unwrap
       actual =
         #[
           L.map (\o -> "${ordIndex o}") #[
@@ -196,8 +196,8 @@ runCase i
       m = num (snd v) 1
       n = num (snd m) 2
       expected = #["${fst m}" :: flags (snd n) (fst n)]
-      req = unwrapReq (parseVersionReq (fst r))
-      ver = unwrap (parseVersion (fst v))
+      req = r |> fst |> parseVersionReq |> unwrapReq
+      ver = v |> fst |> parseVersion |> unwrap
       actual =
         #[flag (matches req ver) :: L.map (\c -> flag (matchesComparator c ver)) req.comparators]
     in (fst r ++ " ~ " ++ fst v, expected, actual, snd n + fst n)
