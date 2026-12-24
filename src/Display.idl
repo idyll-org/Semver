@@ -11,9 +11,8 @@ use Semver.Types (Version, Comparator, VersionReq, Op)
 @pub
 versionText : Version -> String
 versionText v =
-  let
-    pre = if (Version.pre v) == "" then "" else "-" ++ (Version.pre v)
-    build = if v.build == "" then "" else "+" ++ v.build
+  let pre = if (Version.pre v) == "" then "" else "-" ++ (Version.pre v)
+      build = if v.build == "" then "" else "+" ++ v.build
   in "${(Version.major v)}.${(Version.minor v)}.${(Version.patch v)}${pre}${build}"
 
 opText : Op -> String
@@ -30,18 +29,17 @@ opText Op.Wildcard = ""
 @pub
 comparatorText : Comparator -> String
 comparatorText c =
-  let
-    wild = if c.op == Op.Wildcard then ".*" else ""
-    rest =
-      case (Comparator.minor c) of
-        Nothing -> wild
-        Just minor ->
-          case (Comparator.patch c) of
-            Just patch ->
-              ".${minor}.${patch}" ++ (if (Comparator.pre c) == ""
-                then ""
-                else "-" ++ (Comparator.pre c))
-            Nothing -> ".${minor}" ++ wild
+  let wild = if c.op == Op.Wildcard then ".*" else ""
+      rest =
+        case (Comparator.minor c) of
+          Nothing -> wild
+          Just minor ->
+            case (Comparator.patch c) of
+              Just patch ->
+                ".${minor}.${patch}" ++ (if (Comparator.pre c) == ""
+                  then ""
+                  else "-" ++ (Comparator.pre c))
+              Nothing -> ".${minor}" ++ wild
   in opText c.op ++ "${(Comparator.major c)}" ++ rest
 
 -- The comparators joined with `, `, or `*` for none.

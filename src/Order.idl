@@ -68,9 +68,8 @@ buildIdentifier : String -> String -> Ordering
 buildIdentifier x y =
   case (allDigits x, allDigits y) of -- 0 < 00 < 1 < 01 < 001 < 2 < 02 < 002 < 10
     (True, True) ->
-      let
-        xv = trimZeros x
-        yv = trimZeros y
+      let xv = trimZeros x
+          yv = trimZeros y
       in orElse (compareInt (stringByteLength xv) (stringByteLength yv)) (\u ->
         orElse (S.compare xv yv) (\w -> compareInt (stringByteLength x) (stringByteLength y)))
     (True, False) -> Less

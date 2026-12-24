@@ -16,9 +16,8 @@ searchFrom : Int -> Int -> Int -> Bool
 searchFrom cp lo hi
   | lo >= hi = False
   | otherwise =
-    let
-      mid = (lo + hi) / 2
-      at = mid * 8
+    let mid = (lo + hi) / 2
+        at = mid * 8
     in if cp < codePoint at
       then searchFrom cp lo mid
       else if cp > codePoint (at + 4) then searchFrom cp (mid + 1) hi else True
