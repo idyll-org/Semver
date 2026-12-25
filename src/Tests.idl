@@ -37,9 +37,8 @@ strs : Int -> Int -> (List String, Int)
 strs i n
   | n <= 0 = (#[], i)
   | otherwise =
-    let
-      s = str i
-      rest = strs (snd s) (n - 1)
+    let s = str i
+        rest = strs (snd s) (n - 1)
     in (fst s :: fst rest, snd rest)
 
 -- `n` one-digit numbers from `i`, as text.
@@ -77,17 +76,15 @@ comparatorFields c =
 -- A comparator at `i` as the same fields, and where it ends.
 readComparator : Int -> (List String, Int)
 readComparator i =
-  let
-    op = num i 1
-    rest = strs (snd op) 5
+  let op = num i 1
+      rest = strs (snd op) 5
   in ("${fst op}" :: fst rest, snd rest)
 
 -- A parse result at `i`, as fields -- `ok` reads a success -- and where it
 -- ends.
 readResult : Int -> (Int -> (List String, Int)) -> (List String, Int)
 readResult i ok =
-  let
-    flag = num i 1
+  let flag = num i 1
   in if fst flag == 1
     then let r = ok (snd flag) in ("ok" :: fst r, snd r)
     else let e = str (snd flag) in (#["error", fst e], snd e)
@@ -101,17 +98,15 @@ readComparators : Int -> Int -> (List String, Int)
 readComparators at k
   | k <= 0 = (#[], at)
   | otherwise =
-    let
-      c = readComparator at
-      rest = readComparators (snd c) (k - 1)
+    let c = readComparator at
+        rest = readComparators (snd c) (k - 1)
     in (L.append (fst c) (fst rest), snd rest)
 
 readReq : Int -> (List String, Int)
 readReq i =
-  let
-    n = num i 2
-    cs = readComparators (snd n) (fst n)
-    d = str (snd cs)
+  let n = num i 2
+      cs = readComparators (snd n) (fst n)
+      d = str (snd cs)
   in ("${fst n}" :: L.append (fst cs) #[fst d], snd d)
 
 reqFields : VersionReq -> List String
@@ -153,53 +148,50 @@ flag b
 runCase : Int -> (String, List (List String), List (List String), Int)
 runCase i
   | kind == 0 =
-    let
-      t = str (i + 1)
-      s = fst t
-      v = readResult (snd t) (\at -> strs at 6)
-      r = readResult (snd v) readReq
-      c = readResult (snd r) readComparator
-      p = readResult (snd c) (\at -> strs at 1)
-      b = readResult (snd p) (\at -> strs at 1)
-      expected = #[fst v, fst r, fst c, fst p, fst b]
-      actual =
-        #[
-          resultFields (parseVersion s) versionFields,
-          resultFields (parseVersionReq s) reqFields,
-          resultFields (parseComparator s) comparatorFields,
-          resultFields (prerelease s) (\x -> #[x]),
-          resultFields (buildMetadata s) (\x -> #[x])
-        ]
+    let t = str (i + 1)
+        s = fst t
+        v = readResult (snd t) (\at -> strs at 6)
+        r = readResult (snd v) readReq
+        c = readResult (snd r) readComparator
+        p = readResult (snd c) (\at -> strs at 1)
+        b = readResult (snd p) (\at -> strs at 1)
+        expected = #[fst v, fst r, fst c, fst p, fst b]
+        actual =
+          #[
+            resultFields (parseVersion s) versionFields,
+            resultFields (parseVersionReq s) reqFields,
+            resultFields (parseComparator s) comparatorFields,
+            resultFields (prerelease s) (\x -> #[x]),
+            resultFields (buildMetadata s) (\x -> #[x])
+          ]
     in (s, expected, actual, snd b)
   | kind == 1 =
-    let
-      a = str (i + 1)
-      b = str (snd a)
-      at = snd b
-      expected = #[flags at 4]
-      va = a |> fst |> parseVersion |> unwrap
-      vb = b |> fst |> parseVersion |> unwrap
-      actual =
-        #[
-          L.map (\o -> "${ordIndex o}") #[
-            compareVersions va vb,
-            comparePrecedence va vb,
-            comparePrerelease (Version.pre va) (Version.pre vb),
-            compareBuildMetadata (Version.build va) (Version.build vb)
+    let a = str (i + 1)
+        b = str (snd a)
+        at = snd b
+        expected = #[flags at 4]
+        va = a |> fst |> parseVersion |> unwrap
+        vb = b |> fst |> parseVersion |> unwrap
+        actual =
+          #[
+            L.map (\o -> "${ordIndex o}") #[
+              compareVersions va vb,
+              comparePrecedence va vb,
+              comparePrerelease (Version.pre va) (Version.pre vb),
+              compareBuildMetadata (Version.build va) (Version.build vb)
+            ]
           ]
-        ]
     in (fst a ++ " vs " ++ fst b, expected, actual, at + 4)
   | otherwise =
-    let
-      r = str (i + 1)
-      v = str (snd r)
-      m = num (snd v) 1
-      n = num (snd m) 2
-      expected = #["${fst m}" :: flags (snd n) (fst n)]
-      req = r |> fst |> parseVersionReq |> unwrapReq
-      ver = v |> fst |> parseVersion |> unwrap
-      actual =
-        #[flag (matches req ver) :: L.map (\c -> flag (matchesComparator c ver)) req.comparators]
+    let r = str (i + 1)
+        v = str (snd r)
+        m = num (snd v) 1
+        n = num (snd m) 2
+        expected = #["${fst m}" :: flags (snd n) (fst n)]
+        req = r |> fst |> parseVersionReq |> unwrapReq
+        ver = v |> fst |> parseVersion |> unwrap
+        actual =
+          #[flag (matches req ver) :: L.map (\c -> flag (matchesComparator c ver)) req.comparators]
     in (fst r ++ " ~ " ++ fst v, expected, actual, snd n + fst n)
   where
     kind = fst (num i 1)
@@ -226,19 +218,18 @@ resultsMatchTheCrate u =
 @test
 examples : () -> () ! Test
 examples u =
-  let
-    req = unwrapReq (parseVersionReq ">=1.2.3, <1.8.0")
-    a = assertEq (matches req (unwrap (parseVersion "1.4.0"))) True "in range"
-    b = assertEq (matches req (unwrap (parseVersion "1.8.0"))) False "out of range"
-    rc = unwrap (parseVersion "1.4.0-rc.1")
-    c = assertEq (matches req rc) False "a pre-release needs asking for"
-    d = assertEq (versionReqText (unwrapReq (parseVersionReq "1.2"))) "^1.2" "caret by default"
-    e = assertEq (ordIndex (S.compare "a" "b")) 0 "strings"
-    f =
-      assertEq
-        (ordIndex (compareVersions (unwrap (parseVersion "1.0.0-a.10")) (unwrap (parseVersion "1.0.0-a.9"))))
-        2
-        "numeric identifiers"
+  let req = unwrapReq (parseVersionReq ">=1.2.3, <1.8.0")
+      a = assertEq (matches req (unwrap (parseVersion "1.4.0"))) True "in range"
+      b = assertEq (matches req (unwrap (parseVersion "1.8.0"))) False "out of range"
+      rc = unwrap (parseVersion "1.4.0-rc.1")
+      c = assertEq (matches req rc) False "a pre-release needs asking for"
+      d = assertEq (versionReqText (unwrapReq (parseVersionReq "1.2"))) "^1.2" "caret by default"
+      e = assertEq (ordIndex (S.compare "a" "b")) 0 "strings"
+      f =
+        assertEq
+          (ordIndex (compareVersions (unwrap (parseVersion "1.0.0-a.10")) (unwrap (parseVersion "1.0.0-a.9"))))
+          2
+          "numeric identifiers"
   in case parseVersion "1.2.03" of
     Err err -> assertEq (errorMessage err) "invalid leading zero in patch version number" "error"
     Ok v -> assertEq (versionText v) "an error" "error"
