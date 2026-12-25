@@ -97,10 +97,9 @@ positionText Position.Build = "build metadata"
 @terminating
 hexDigits : Int -> String
 hexDigits n =
-  let
-    d = n % 16
-    c = if d < 10 then charFromCode (48 + d) else charFromCode (87 + d)
-    rest = if n >= 16 then hexDigits (n / 16) else ""
+  let d = n % 16
+      c = if d < 10 then charFromCode (48 + d) else charFromCode (87 + d)
+      rest = if n >= 16 then hexDigits (n / 16) else ""
   in rest ++ charsToString #[c; ]
 
 -- `c` as Rust's `{:?}` writes it, except that NUL is `'\0'`, as the crate
@@ -108,22 +107,23 @@ hexDigits n =
 @pub(pkg)
 quoted : Char -> String
 quoted c =
-  let
-    cp = charCode c
-    body =
-      if cp == 0
-        then "\\0"
-        else if cp == 9
-          then "\\t"
-          else if cp == 13
-            then "\\r"
-            else if cp == 10
-              then "\\n"
-              else if cp == 92
-                then "\\\\"
-                else if cp == 39
-                  then "\\'"
-                  else if isEscaped cp then "\\u{" ++ hexDigits cp ++ "}" else charsToString #[c; ]
+  let cp = charCode c
+      body =
+        if cp == 0
+          then "\\0"
+          else if cp == 9
+            then "\\t"
+            else if cp == 13
+              then "\\r"
+              else if cp == 10
+                then "\\n"
+                else if cp == 92
+                  then "\\\\"
+                  else if cp == 39
+                    then "\\'"
+                    else if isEscaped cp
+                      then "\\u{" ++ hexDigits cp ++ "}"
+                      else charsToString #[c; ]
   in "'" ++ body ++ "'"
 
 -- What went wrong, as the crate says it.
