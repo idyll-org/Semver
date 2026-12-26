@@ -58,10 +58,12 @@ check =
 and `build` are strings that are empty when the version has none. In the crate
 these two are wrapper types; here they are plain strings. Use the `compare…`
 functions to order them, because ordinary string comparison is wrong for them
-(`alpha.10` must come after `alpha.9`). `Comparator` is a record too (`op`,
-`major`, `minor` and `patch` as `Maybe UInt64`s, `pre`), and `VersionReq` holds
-a `List Comparator`. `Version` and `Comparator` share field names, so read one
-of their fields as `Version.major v` or `Comparator.major c`.
+(`alpha.10` must come after `alpha.9`). `Comparator` is a record too: `op`,
+`major` (a `UInt64`), `minor` and `patch` (`Maybe UInt64`s, `Nothing` where the
+comparator leaves them out) and `pre`. `VersionReq` holds a `List Comparator`,
+its `comparators`. `Version` and `Comparator` share field names, so `v.major`
+needs the type of `v` to be known; where it is not, write `Version.major v` or
+`Comparator.major c`.
 
 Requirements follow Cargo's rules:
 
