@@ -10,13 +10,8 @@
 --     (Ok req, Ok v) -> matches req v  -- True
 --     _ -> False
 
-@pub
-use Semver.Types (Version, version, Op, Comparator, VersionReq, star, Position, Error, errorMessage)
-@pub
-use Semver.Parse (parseVersion, parseVersionReq, parseComparator, prerelease, buildMetadata)
-@pub
-use Semver.Order (compareVersions, comparePrecedence, comparePrerelease, compareBuildMetadata)
-@pub
-use Semver.Eval (matches, matchesComparator)
-@pub
-use Semver.Display (versionText, comparatorText, versionReqText)
+@pub use Semver.Types (Version, version, Op, Comparator, VersionReq, star, Position, Error, errorMessage)
+@pub use Semver.Parse (parseVersion, parseVersionReq, parseComparator, prerelease, buildMetadata)
+@pub use Semver.Order (compareVersions, comparePrecedence, comparePrerelease, compareBuildMetadata)
+@pub use Semver.Eval (matches, matchesComparator)
+@pub use Semver.Display (versionText, comparatorText, versionReqText)
