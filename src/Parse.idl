@@ -4,21 +4,24 @@
 -- Copyright David Tolnay, and the Idyll port's authors. Dual-licensed under
 -- Apache-2.0 or MIT: see COPYRIGHT.
 
+use Std.Char as C
+use Std.String as S
+use Std.Collections.Array as Array
 use Std.Bool (not)
 use Semver.Types (Version, Op, Comparator, VersionReq, Position, Error, star)
 use Semver.Types.Error.*
 
 byteAt : String -> Int -> Int
 byteAt s i
-  | i < stringByteLength s = stringByteAt s i
+  | i < S.byteLength s = S.byteOrStop s i
   | otherwise = 0 - 1
 
 atEnd : String -> Int -> Bool
-atEnd s i = i >= stringByteLength s
+atEnd s i = i >= S.byteLength s
 
 -- The character starting at byte `i`.
 charAt : String -> Int -> Char
-charAt s i = arrayGetOr ' ' (stringToChars (stringSlice s i (stringByteLength s))) 0
+charAt s i = Array.getOr ' ' (S.toCharArray (S.slice s i (S.byteLength s))) 0
 
 isDigit : Int -> Bool
 isDigit b = b >= 48 and b <= 57
@@ -56,7 +59,7 @@ numeric s i pos = numericFrom s i pos 0 (toUInt64 0)
 -- The wildcard character at `i`, if there is one.
 wildcard : String -> Int -> Maybe Char
 wildcard s i =
-  let b = byteAt s i in if b == 42 or b == 120 or b == 88 then Just (charFromCode b) else Nothing
+  let b = byteAt s i in if b == 42 or b == 120 or b == 88 then Just (C.fromCode b) else Nothing
 
 dot : String -> Int -> Position -> Result Error Int
 dot s i pos
@@ -82,7 +85,7 @@ identifierFrom s i pos acc seg nondigit
   | pos == Position.Pre and seg > 1 and not nondigit and byteAt s (i + acc) == 48 =
     Err (LeadingZero pos)
   | b == 46 = identifierFrom s i pos (acc + seg + 1) 0 False
-  | otherwise = Ok (stringSlice s i (i + acc + seg), i + acc + seg)
+  | otherwise = Ok (S.slice s i (i + acc + seg), i + acc + seg)
   where
     b = byteAt s (i + acc + seg)
 
@@ -94,7 +97,7 @@ identifier s i pos = identifierFrom s i pos 0 0 False
 @pub
 parseVersion : String -> Result Error Version
 parseVersion text
-  | stringByteLength text == 0 = Err Empty
+  | S.byteLength text == 0 = Err Empty
   | otherwise =
     case numeric text 0 Position.Major of
       Err e -> Err e

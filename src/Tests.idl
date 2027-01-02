@@ -15,7 +15,7 @@ use Semver.Eval (matches, matchesComparator)
 use Semver.Display (versionText, comparatorText, versionReqText)
 
 digit : Int -> Int
-digit i = stringByteAt cases i - 48
+digit i = S.byteOrStop cases i - 48
 
 @terminating
 numFrom : Int -> Int -> Int -> Int -> Int
@@ -29,7 +29,7 @@ num i n = (numFrom i n 0 0, i + n)
 
 -- A string at `i`, and where it ends.
 str : Int -> (String, Int)
-str i = let len = fst (num i 3) in (stringSlice cases (i + 3) (i + 3 + len), i + 3 + len)
+str i = let len = fst (num i 3) in (S.slice cases (i + 3) (i + 3 + len), i + 3 + len)
 
 -- `n` strings from `i`, and where they end.
 @terminating
@@ -204,7 +204,7 @@ check
   -> List (String, List (List String), List (List String))
   -> List (String, List (List String), List (List String))
 check i bad
-  | i >= stringByteLength cases = bad
+  | i >= S.byteLength cases = bad
   | otherwise =
     case runCase i of
       (input, expected, got, next) ->

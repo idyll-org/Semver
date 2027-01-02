@@ -8,6 +8,8 @@
 -- Copyright David Tolnay, and the Idyll port's authors. Dual-licensed under
 -- Apache-2.0 or MIT: see COPYRIGHT.
 
+use Std.Char as C
+use Std.String as S
 use Semver.Escape (isEscaped)
 
 -- A version, as SemVer 2.0 defines one: `1.2.3-alpha.1+build.5`. `pre` and
@@ -98,16 +100,16 @@ positionText Position.Build = "build metadata"
 hexDigits : Int -> String
 hexDigits n =
   let d = n % 16
-      c = if d < 10 then charFromCode (48 + d) else charFromCode (87 + d)
+      c = if d < 10 then C.fromCode (48 + d) else C.fromCode (87 + d)
       rest = if n >= 16 then hexDigits (n / 16) else ""
-  in rest ++ charsToString #[c;]
+  in rest ++ S.fromCharArray #[c;]
 
 -- `c` as Rust's `{:?}` writes it, except that NUL is `'\0'`, as the crate
 -- makes it.
 @pub(pkg)
 quoted : Char -> String
 quoted c =
-  let cp = charCode c
+  let cp = C.code c
       body =
         if cp == 0
           then "\\0"
@@ -121,7 +123,9 @@ quoted c =
                   then "\\\\"
                   else if cp == 39
                     then "\\'"
-                    else if isEscaped cp then "\\u{" ++ hexDigits cp ++ "}" else charsToString #[c;]
+                    else if isEscaped cp
+                      then "\\u{" ++ hexDigits cp ++ "}"
+                      else S.fromCharArray #[c;]
   in "'" ++ body ++ "'"
 
 -- What went wrong, as the crate says it.
@@ -140,6 +144,6 @@ errorMessage (Error.Overflow p) = "value of ${positionText p} exceeds u64::MAX"
 errorMessage (Error.EmptySegment p) = "empty identifier segment in ${positionText p}"
 errorMessage (Error.IllegalCharacter p) = "unexpected character in ${positionText p}"
 errorMessage (Error.WildcardNotTheOnlyComparator c) =
-  "wildcard req (${charsToString #[c;]}) must be the only comparator in the version req"
+  "wildcard req (${S.fromCharArray #[c;]}) must be the only comparator in the version req"
 errorMessage Error.UnexpectedAfterWildcard = "unexpected character after wildcard in version req"
 errorMessage Error.ExcessiveComparators = "excessive number of version comparators"

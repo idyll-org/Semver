@@ -4,6 +4,7 @@
 -- Copyright David Tolnay, and the Idyll port's authors. Dual-licensed under
 -- Apache-2.0 or MIT: see COPYRIGHT.
 
+use Std.Char as C
 use Std.Collections.List as L
 use Std.String as S
 use Std.Ordering (Ordering)
@@ -11,7 +12,7 @@ use Std.Ordering.Ordering.*
 use Semver.Types (Version)
 
 isDigit : Char -> Bool
-isDigit c = charCode c >= 48 and charCode c <= 57
+isDigit c = C.code c >= 48 and C.code c <= 57
 
 allDigits : String -> Bool
 allDigits s = L.all isDigit (S.chars s)
@@ -49,8 +50,7 @@ byIdentifiers each a b = byLists each (S.split "." a) (S.split "." b)
 preIdentifier : String -> String -> Ordering
 preIdentifier x y =
   case (allDigits x, allDigits y) of
-    (True, True) ->
-      orElse (compareInt (stringByteLength x) (stringByteLength y)) (\u -> S.compare x y)
+    (True, True) -> orElse (compareInt (S.byteLength x) (S.byteLength y)) (\u -> S.compare x y)
     (True, False) -> Less
     (False, True) -> Greater
     (False, False) -> S.compare x y
@@ -58,11 +58,11 @@ preIdentifier x y =
 @terminating
 zerosEnd : String -> Int -> Int
 zerosEnd s i
-  | i < stringByteLength s and stringByteAt s i == 48 = zerosEnd s (i + 1)
+  | i < S.byteLength s and S.byteOrStop s i == 48 = zerosEnd s (i + 1)
   | otherwise = i
 
 trimZeros : String -> String
-trimZeros s = stringSlice s (zerosEnd s 0) (stringByteLength s)
+trimZeros s = S.slice s (zerosEnd s 0) (S.byteLength s)
 
 buildIdentifier : String -> String -> Ordering
 buildIdentifier x y =
@@ -70,8 +70,8 @@ buildIdentifier x y =
     (True, True) ->
       let xv = trimZeros x
           yv = trimZeros y
-      in orElse (compareInt (stringByteLength xv) (stringByteLength yv)) (\u ->
-        orElse (S.compare xv yv) (\w -> compareInt (stringByteLength x) (stringByteLength y)))
+      in orElse (compareInt (S.byteLength xv) (S.byteLength yv)) (\u ->
+        orElse (S.compare xv yv) (\w -> compareInt (S.byteLength x) (S.byteLength y)))
     (True, False) -> Less
     (False, True) -> Greater
     (False, False) -> S.compare x y

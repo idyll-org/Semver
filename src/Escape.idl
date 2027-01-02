@@ -1,9 +1,10 @@
 -- Which characters Rust's `{:?}` writes as `\u{…}`, from `Tables.idl`.
 
+use Std.String as S
 use Semver.Tables (escaped)
 
 digit : Int -> Int
-digit i = stringByteAt escaped i - 48
+digit i = S.byteOrStop escaped i - 48
 
 pair : Int -> Int
 pair i = digit i * 64 + digit (i + 1)
@@ -24,4 +25,4 @@ searchFrom cp lo hi
 
 @pub(pkg)
 isEscaped : Int -> Bool
-isEscaped cp = searchFrom cp 0 (stringByteLength escaped / 8)
+isEscaped cp = searchFrom cp 0 (S.byteLength escaped / 8)
